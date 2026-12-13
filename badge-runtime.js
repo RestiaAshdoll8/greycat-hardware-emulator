@@ -61,7 +61,7 @@
       ui.eyes(i,...(assigned[i]?b.eyes:[0,0]));
       if(!assigned[i])ui.status(i,'Choose Target or Reader');
       else if(b.tool==='bridge')ui.status(i,'Reader · USB ↔ UART bridge');
-      else if(b.tool==='flash')ui.status(i,'Flash reader · not simulated');
+      else if(b.tool==='flash')ui.status(i,'Flash reader · see Flash tab');
       else ui.status(i,M.names[b.mode]+(b.mode===3?` · test ${b.test+1}/3`:b.mode===4?` · ${M.menuItems[b.menuIndex]}`:''));
       const role=b.tool==='bridge'?'reader':'target';if(assigned[i]&&ui.boards[i].role!==role){ui.boards[i].role=role;document.getElementById('board-role-'+i).value=role;}
     });

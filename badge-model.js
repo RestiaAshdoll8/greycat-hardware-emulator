@@ -68,7 +68,7 @@
         else if(pressed&2){
           if(this.menuIndex<4){this.selectMode(this.menuIndex,now);return;}
           if(this.menuIndex===4){this.enterBridge();this.usb('OK BRIDGE; Ctrl-] or MODE exits\n');return;}
-          if(this.menuIndex===5){this.tool='flash';this.usb('Flash reader: external flash extraction is not simulated. MODE exits.\n');return;}
+          if(this.menuIndex===5){this.tool='flash';this.usb('Open the Flash extraction tab for this exercise. MODE exits.\n');return;}
           if(this.menuIndex===6){const w=this.rotated?64:128,h=this.rotated?128:64;this.menuScreen='pong';this.pongStart=now;this.pongTick=now;this.pong={py:Math.floor((h-14)/2),cy:Math.floor((h-14)/2),x:w/2,y:h/2,dx:-2,dy:1,ps:0,cs:0};this.usb('Pong started. Hold A/B to move, A+B to quit.\n');}
           if(this.menuIndex===7){this.rotated=!this.rotated;this.usb(`Menu: display ${this.rotated?'portrait':'landscape'}\n`);}
           if(this.menuIndex===8){this.menuScreen='image';this.usb('Menu: animated image. B for menu.\n');}
@@ -89,7 +89,7 @@
     }
     command(text){
       const command=text.trim();if(this.tool==='bridge'){if(command==='\x1d')this.leaveTool();else this.events.push({kind:'uart-command',text:text+'\r\n'});return;}
-      if(this.tool==='flash'){if(/^(EXIT|RELEASE)$/i.test(command))this.leaveTool();else this.usb('External flash extraction is not simulated. MODE or EXIT leaves.\n');return;}
+      if(this.tool==='flash'){if(/^(EXIT|RELEASE)$/i.test(command))this.leaveTool();else this.usb('Open the Flash extraction tab. MODE or EXIT leaves.\n');return;}
       this.usb(command+'\n');
       if(command==='help')this.usb('help, status, mode [pet|reaction|memory|uart|menu], next, repeat, reset, meow, say <text>, bridge\n'+this.controls());
       else if(command==='status')this.usb(this.status()+this.controls());
@@ -99,7 +99,7 @@
       else if(command==='repeat'&&this.mode===3)this.transmit();
       else if(command==='reset'){this.game='idle';this.eyes=[0,0];this.usb('Game state reset.\n'+this.controls());}
       else if(command==='bridge'){this.enterBridge();this.usb('OK BRIDGE; Ctrl-] or MODE exits\n');}
-      else if(command==='reader'){this.tool='flash';this.usb('External flash extraction is not simulated. MODE exits.\n');}
+      else if(command==='reader'){this.tool='flash';this.usb('Open the Flash extraction tab for this exercise. MODE exits.\n');}
       else if(command==='meow'){this.events.push({kind:'meow'});this.usb('Meow!\n');}
       else if(command==='say'||command.startsWith('say ')){const phrase=command.slice(4)||'Hello. I am Grey Cat.';this.events.push({kind:'speech',text:phrase});this.usb('Speaking: '+phrase+'\n');}
       else if(command==='info')this.usb('RP2350 GreyCat; 2 LEDs; 3 buttons; external SPI NOR; OLED not found.\n');

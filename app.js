@@ -130,18 +130,19 @@
   });
   function setTab(value) {
     tab = value; cursors = []; autoFit = true;
-    $('workspace').hidden = tab === 'badges';
+    if (['badges', 'flash', 'gpio', 'uart'].includes(value) && location.hash !== '#' + value) window.history.replaceState(null, '', '#' + value);
+    $('workspace').hidden = tab === 'badges' || tab === 'flash';
     $('workspace').classList.toggle('shortcut', tab === 'uart');
-    ['badges', 'gpio', 'uart', 'wokwi'].forEach(k => { const on = k === tab; $('tab-' + k).setAttribute('aria-selected', String(on)); $('tab-' + k).tabIndex = on ? 0 : -1; $('panel-' + k).hidden = !on; });
+    ['badges', 'flash', 'gpio', 'uart', 'wokwi'].forEach(k => { const on = k === tab; $('tab-' + k).setAttribute('aria-selected', String(on)); $('tab-' + k).tabIndex = on ? 0 : -1; $('panel-' + k).hidden = !on; });
     $('lesson-gpio').hidden = tab !== 'gpio'; $('lesson-uart').hidden = tab !== 'uart';
     $('scope-panel').hidden = tab === 'wokwi'; $('import-channel-wrap').hidden = !imported || tab !== 'uart';
     $('pause-scope').hidden = tab !== 'gpio'; $('gpio-traces').hidden = tab !== 'gpio';
     if (tab === 'gpio') resetHistory(); else if (tab === 'uart') fitScope();
     updatePin(); drawScope();
   }
-  ['badges', 'gpio', 'uart'].forEach((k, i, keys) => {
+  ['badges', 'flash', 'gpio', 'uart'].forEach((k, i, keys) => {
     $('tab-' + k).addEventListener('click', () => setTab(k));
-    $('tab-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const n = (i + (e.key === 'ArrowRight' ? 1 : 2)) % 3; setTab(keys[n]); $('tab-' + keys[n]).focus(); } });
+    $('tab-' + k).addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const n = (i + (e.key === 'ArrowRight' ? 1 : keys.length - 1)) % keys.length; setTab(keys[n]); $('tab-' + keys[n]).focus(); } });
   });
   function receiverConfig() { return { baud: Number($('rx-baud').value), data: Number($('rx-data').value), parity: $('rx-parity').value, stop: Number($('rx-stop').value) }; }
   function activeSignal() { return imported ? { edges: imported.channels[importedChannel].edges, duration: imported.duration, cells: [] } : signal; }
@@ -275,5 +276,7 @@
   }
   // Small stable surface for automated checks and debugging; no answer grading security is claimed.
   window.GreyCatLab = { resolve: n => resolved(n), getState: () => ({ selected, tab, test, completed: { ...completed }, imported: !!imported }), recordUART: n => mark('uart' + n), setTab };
-  resetHistory(); selectTest(0); setTab('badges'); renderControls(); updatePin(); updateProgress(); requestAnimationFrame(tick);
+  const initialTab = ['badges', 'flash', 'gpio', 'uart'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'badges';
+  window.addEventListener('hashchange', () => { const next = location.hash.slice(1); if (['badges', 'flash', 'gpio', 'uart'].includes(next)) setTab(next); });
+  resetHistory(); selectTest(0); setTab(initialTab); renderControls(); updatePin(); updateProgress(); requestAnimationFrame(tick);
 })();

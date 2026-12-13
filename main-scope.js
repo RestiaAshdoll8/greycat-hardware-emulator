@@ -1,8 +1,12 @@
 /* Main-tab oscilloscope: movable probes, edge-triggered captures and cursors.
  * Every UART transition comes from the running badge's transmission event. */
-(() => {
+window.createBadgeScope = function createBadgeScope(options) {
   'use strict';
-  const $ = id => document.getElementById(id);
+  options = options || {};
+  const prefix = options.prefix || '';
+  const $ = id => document.getElementById(prefix + id);
+  const bench = options.bench || window.BadgeBench;
+  const simulation = options.simulation || window.BadgeSimulation;
   const E = window.GreyCatEngine, S = window.GreyCatScopeEngine;
   const colours = ['#ffc16b', '#75d2e3'], names = ['orange', 'blue'];
   const probes = { orange: null, blue: null, ground: null };
@@ -11,9 +15,11 @@
   let span = 2000, start = 0, now = 0, cursors = [], lastDraw = 0, lastFrame = null;
   let knownUntil = 0;
   const NS = 'http://www.w3.org/2000/svg';
-  const context = () => window.BadgeSimulation.scopeContext();
-  const label = p => p ? `Badge ${p.board + 1} · ${p.pin}` : 'Disconnected';
-  const read = (channel, time) => S.readPin(context(), probes[channel], probes.ground, time);
+  const context = () => simulation.scopeContext();
+  const label = p => p ? (options.label ? options.label(p) : `Badge ${p.board + 1} · ${p.pin}`) : 'Disconnected';
+  const readPin = options.readPin || S.readPin;
+  const trace = options.trace || S.trace;
+  const read = (channel, time) => readPin(context(), probes[channel], probes.ground, time);
   function svg(tag, attrs, parent, text) {
     const node = document.createElementNS(NS, tag);
     for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
@@ -23,19 +29,19 @@
 
   for (const name of ['orange', 'blue', 'ground']) {
     const select = $('probe-' + name);
-    const options = [{ value: '', text: 'Disconnected' }];
+    const choices = [{ value: '', text: 'Disconnected' }];
     for (let board = 0; board < 2; board++) {
-      const pins = name === 'ground' ? ['GND'] : [...Array.from({ length: 16 }, (_, i) => 'GP' + (i + 2)), 'GND', '3V3', 'GP1', 'GP29', 'GP19', 'GP20', 'GP21'];
-      for (const pin of pins) options.push({ value: `${board}:${pin}`, text: `Badge ${board + 1} · ${pin}` });
+      const pins = options.pinOptions ? options.pinOptions(board, name === 'ground') : name === 'ground' ? ['GND'] : [...Array.from({ length: 16 }, (_, i) => 'GP' + (i + 2)), 'GND', '3V3', 'GP1', 'GP29', 'GP19', 'GP20', 'GP21'];
+      for (const pin of pins) choices.push({ value: `${board}:${pin}`, text: options.label ? options.label({board,pin}) : `Badge ${board + 1} · ${pin}` });
     }
-    select.replaceChildren(...options.map(o => { const n = document.createElement('option'); n.value = o.value; n.textContent = o.text; return n; }));
+    select.replaceChildren(...choices.map(o => { const n = document.createElement('option'); n.value = o.value; n.textContent = o.text; return n; }));
     select.onchange = () => {
       const [board, pin] = select.value.split(':');
       attach(name, pin ? { board: Number(board), pin } : null);
     };
     $('probe-' + name + '-arm').onclick = () => {
       armed = armed === name ? null : name;
-      window.BadgeBench.cancelPin();
+      bench.cancelPin();
       updateProbeControls();
       if (armed) $('badge-bench').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
@@ -105,7 +111,12 @@
         if (time >= at && time <= at + signal.duration) times.push(time);
       }
     }
-    const changes = names.map(name => S.trace(context(), probes[name], probes.ground, times));
+    recordEdges(times, at, signal.duration);
+  }
+  function recordEdges(times, at, duration) {
+    if (mode === 'stopped') return;
+    knownUntil = Math.max(knownUntil, at + duration);
+    const changes = names.map(name => trace(context(), probes[name], probes.ground, times));
     let firstFall = Infinity;
     changes.forEach((edges, index) => {
       let previous = history[index].at(-1)?.value;
@@ -116,7 +127,7 @@
     });
     if (Number.isFinite(firstFall)) {
       // One trigger per burst keeps the first start bit at a stable position.
-      lastFrame = { at, duration: signal.duration, trigger: firstFall };
+      lastFrame = { at, duration, trigger: firstFall };
       trigger(firstFall);
     }
     draw();
@@ -128,14 +139,14 @@
 
   // Probe leads are separate from participant wires and never connect nets.
   const leadLayer = document.createElementNS(NS, 'svg');
-  leadLayer.id = 'probe-layer'; leadLayer.setAttribute('aria-hidden', 'true'); $('badge-bench').append(leadLayer);
+  leadLayer.id = prefix + 'probe-layer'; leadLayer.setAttribute('aria-hidden', 'true'); $('badge-bench').append(leadLayer);
   function drawLeads() {
     const box = $('badge-bench').getBoundingClientRect(); leadLayer.replaceChildren();
     if (!box.width) return;
     leadLayer.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
     ['orange', 'blue', 'ground'].forEach((name, index) => {
       const probe = probes[name]; if (!probe) return;
-      const contact = probe.id ? $(probe.id) : document.querySelector(`.contact[data-board="${probe.board}"][data-pin="${probe.pin}"]`);
+      const contact = probe.id ? document.getElementById(probe.id) : $('badge-bench').querySelector(`${options.contactSelector || '.contact'}[data-board="${probe.board}"][data-pin="${probe.pin}"]`);
       if (!contact) return;
       const p = contact.getBoundingClientRect();
       // A zoomed badge may clip the contact outside its viewport.
@@ -147,7 +158,7 @@
     });
   }
   new ResizeObserver(drawLeads).observe($('badge-bench'));
-  window.BadgeBench.boards.forEach(b => new MutationObserver(drawLeads).observe(b.svg, { attributes: true, attributeFilter: ['viewBox'] }));
+  bench.boards.forEach(b => new MutationObserver(drawLeads).observe(b.svg, { attributes: true, attributeFilter: ['viewBox'] }));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { armed = null; updateProbeControls(); } });
   document.querySelectorAll('[role="tab"]').forEach(button => button.addEventListener('click', () => requestAnimationFrame(drawLeads)));
 
@@ -162,7 +173,7 @@
     const x = time => left + (time - start) / span * width;
     const y = (index, value) => (index ? 200 : 105) - (value === null ? .5 : value) * 48;
     svg('rect', { x: 0, y: 0, width: 1000, height: 280, fill: '#090f16', rx: 6 }, graph);
-    const defs = svg('defs', {}, graph), clip = svg('clipPath', { id: 'bench-scope-clip' }, defs);
+    const defs = svg('defs', {}, graph), clip = svg('clipPath', { id: prefix + 'bench-scope-clip' }, defs);
     svg('rect', { x: left, y: top, width, height: bottom - top }, clip);
     for (let i = 0; i <= 10; i++) {
       const px = left + width * i / 10;
@@ -180,7 +191,7 @@
       }
       const edges = data()[index], points = [{ time: start, value: edges.length && start >= edges[0].time ? E.valueAt(edges, start) : null }, ...edges.filter(e => e.time > start && e.time < start + span)];
       points.push({ time: start + span, value: points.at(-1).value });
-      const group = svg('g', { 'clip-path': 'url(#bench-scope-clip)' }, graph);
+      const group = svg('g', { 'clip-path': `url(#${prefix}bench-scope-clip)` }, graph);
       for (let i = 1; i < points.length; i++) {
         const a = points[i - 1], b = points[i], unknown = a.value === null;
         svg('path', { d: `M${x(a.time)} ${y(index, a.value)}H${x(b.time)}` + (a.value !== b.value ? `V${y(index, b.value)}` : ''), fill: 'none', stroke: colours[index], 'stroke-width': 2, ...(unknown ? { 'stroke-dasharray': '5 4', opacity: .65 } : {}) }, group);
@@ -242,10 +253,10 @@
         edges: [{ time: 0, value: edges.length && start >= edges[0].time ? E.valueAt(edges, start) : null }, ...edges.filter(e => e.time > start && e.time <= start + span).map(e => ({ time: e.time - start, value: e.value }))] };
     });
     const a = document.createElement('a'), url = URL.createObjectURL(new Blob([E.exportVCD(channels, span)], { type: 'text/plain' }));
-    a.href = url; a.download = 'greycat-main-scope.vcd'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    a.href = url; a.download = options.filename || 'greycat-main-scope.vcd'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  window.BadgeScope = {
-    sample, transmission, changed,
+  const api = {
+    sample, transmission, recordEdges, changed,
     takePin(contact) {
       if (!armed) return false;
       if (armed === 'ground' && contact.pin !== 'GND') { $('bench-probe-help').textContent = 'The GND clip goes to a GND pin.'; return true; }
@@ -254,6 +265,8 @@
     },
     getState: () => ({ probes: structuredClone(probes), mode, span, start, cursors: [...cursors], capture: capture ? { trigger: capture.trigger, channels: data().map(edges => edges.map(e => ({ ...e }))) } : null })
   };
-  now = window.BadgeSimulation.time * 1000;
+  now = simulation.time * 1000;
   clearCapture(); updateProbeControls(); draw();
-})();
+  return api;
+};
+window.BadgeScope = window.createBadgeScope();
