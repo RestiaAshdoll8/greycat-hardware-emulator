@@ -3,6 +3,7 @@
   'use strict';
   const ui=window.BadgeBench,E=window.GreyCatEngine,M=window.GreyCatBadge;
   const states=[new M.Badge(),new M.Badge()],settings=[{},{}],assigned=[false,false];
+  const transmissions=[null,null];
   let last=performance.now(),time=0,audio;
   const standard=()=>({baud:115200,data:8,parity:'N',stop:1});settings[0]=standard();settings[1]=standard();
   const key=(i,p)=>i+':'+p;
@@ -25,6 +26,8 @@
   }
   function transmit(from,profile){
     const signal=E.waveform(profile);
+    transmissions[from]={signal,at:time*1000};
+    window.BadgeScope?.transmission(from,signal,time*1000);
     for(let to=0;to<2;to++)if(canTransmit(from,to)){
       const receiver=states[to],rx=receiver.tool==='bridge'?settings[to]:(receiver.mode===3?E.PROFILES[receiver.test]:standard());
       const decoded=E.decode(signal,rx);
@@ -64,20 +67,21 @@
     });
   }
   const runtime={
-    assign(i,role){assigned[i]=!!role;states[i].reset(time);states[i].role=role;settings[i]=standard();if(role==='reader')states[i].enterBridge();flush();update();},
-    reset(i){if(!assigned[i])return;const bridge=states[i].tool==='bridge';states[i].reset(time);if(bridge)states[i].enterBridge();else if(ui.port===i)states[i].open();flush();update();},
+    assign(i,role){assigned[i]=!!role;states[i].reset(time);transmissions[i]=null;states[i].role=role;settings[i]=standard();if(role==='reader')states[i].enterBridge();flush();update();window.BadgeScope?.changed();},
+    reset(i){if(!assigned[i])return;const bridge=states[i].tool==='bridge';states[i].reset(time);transmissions[i]=null;if(bridge)states[i].enterBridge();else if(ui.port===i)states[i].open();flush();update();window.BadgeScope?.changed();},
     button(i,name,down){if(!assigned[i])return;states[i].setButton(name,down,time);},
     open(i){if(states[i].tool==='bridge')settings[i]={...ui.settings()};states[i].open();flush();update();},
     settingsChanged(){if(ui.port===null){ui.log('Open a port first.\n');return;}if(states[ui.port].tool==='bridge')settings[ui.port]={...ui.settings()};},
     command(i,text){if(!assigned[i])return;states[i].command(text);if(states[i].tool==='bridge'&&ui.port===i)settings[i]={...ui.settings()};flush();update();},
     wiringChanged(){
       if(ui.wires.some(w=>badNet(net(w.a.board,w.a.pin))))document.getElementById('wire-status').textContent='3.3V is connected to GND. Remove that wire.';
+      window.BadgeScope?.changed();
     }
   };
   document.getElementById('badge-console').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key===']'&&ui.port!==null){e.preventDefault();states[ui.port].leaveTool();flush();update();}});
   window.BadgeRuntime=runtime;
   // Read-only diagnostics used by browser regression tests; no participation grading depends on it.
-  window.BadgeSimulation={states,settings,canTransmit,lastReception:null,get time(){return time;}};
-  function tick(now){time+=Math.min(100,now-last);last=now;states.forEach((b,i)=>{if(assigned[i])b.tick(time);});flush();update();requestAnimationFrame(tick);}
+  window.BadgeSimulation={states,settings,canTransmit,lastReception:null,get time(){return time;},scopeContext:()=>({wires:ui.wires,boards:states.map((b,i)=>({powered:assigned[i],eyes:b.eyes,raw:b.raw,tx:transmissions[i]}))})};
+  function tick(now){time+=Math.min(100,now-last);last=now;states.forEach((b,i)=>{if(assigned[i])b.tick(time);});flush();update();window.BadgeScope?.sample(time*1000);requestAnimationFrame(tick);}
   update();requestAnimationFrame(tick);
 })();

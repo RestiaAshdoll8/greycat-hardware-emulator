@@ -10,6 +10,8 @@ The Target starts in UART lab. A repeats the current test. B selects the next te
 
 MODE cycles through LED pet (1 blink), Reaction (2), Memory (3), UART lab (4), Menu (5). This follows oled-target firmware revision 4f3d7231ed160c9914450e0a4e3da539ffb91fbd, checked on 13 December 2026. The optional screen is absent. Read game instructions and scores by opening Target USB instead of Reader USB.
 
+The main oscilloscope has two signal probes and a shared GND clip. Click a probe button and then a badge pin, or use its pin selector. Connect GND before measuring. It reads the connected net, including UART TX on either badge and signals reaching RX through participant wires. It does not connect or drive that net. Run captures repeated bursts; Single holds the next falling-edge capture. Time/division, Fit, pan, two measurement cursors and VCD export are available. Exact UART edges are recorded from transmission events, independently of USB receiver settings and browser frame rate.
+
 Selecting Reader enters USB/UART bridge mode. MODE leaves the bridge. Reset restarts the selected role, so participants do not need to assign it again. Both roles use the same combined firmware behaviour.
 
 ## Other tabs
@@ -25,8 +27,10 @@ UART shortcut skips the wiring and provides the three test waveforms, receiver c
 - badge-runtime.js routes transmissions through connected nets and passes frame bits to the receiver decoder.
 - engine.js generates and samples UART frames, resolves GPIO levels and imports/exports waveforms.
 - app.js controls the secondary activities.
+- scope-engine.js resolves probe voltage from actual simulated nets and references.
+- main-scope.js draws the main oscilloscope, probe leads and measurement controls.
 
-Serve this folder with any static HTTP server. No build step is needed. Run `node --test tests/engine.test.cjs tests/badge-model.test.cjs` for pure behaviour tests. Browser checks require Playwright and Edge: set LAB_URL to the served page, then run `node tests/badges-browser.cjs`.
+Serve this folder with any static HTTP server. No build step is needed. Run `node --test tests/engine.test.cjs tests/badge-model.test.cjs tests/scope-engine.test.cjs` for pure behaviour tests. Browser checks require Playwright and Edge: set LAB_URL to the served page, then run `node tests/badges-browser.cjs` and `node tests/scope-browser.cjs`.
 
 The local make-pack.py helper also regenerates a single-file HTML and source ZIP. Its Wokwi download is a separate older teaching example; Wokwi is not required or used by the participant activity.
 

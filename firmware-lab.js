@@ -21,6 +21,7 @@
     document.querySelectorAll('.contact').forEach(p=>p.classList.toggle('chosen',p.id===chosen?.id));drawWires();window.BadgeRuntime?.wiringChanged();
   }
   function pinClick(contact){
+    if(window.BadgeScope?.takePin(contact))return;
     if(contact.pin==='NC'){$('wire-status').textContent='NC means not connected. Pick another pin.';return;}
     if(!chosen){chosen=contact;wireUpdate();return;}
     if(chosen.board===contact.board){chosen=chosen.id===contact.id?null:contact;wireUpdate();return;}
@@ -54,6 +55,6 @@
   $('console-form').onsubmit=e=>{e.preventDefault();if(port===null){log('Open a port first.\n');return;}window.BadgeRuntime?.command(port,$('console-command').value);$('console-command').value='';};
   $('undo-wire').onclick=()=>{chosen=null;wires.pop();wireUpdate();};$('reset-badges').onclick=()=>{boards.forEach((_,i)=>window.BadgeRuntime?.reset(i));};
   new ResizeObserver(drawWires).observe($('badge-bench'));document.querySelectorAll('[role=tab]').forEach(n=>n.addEventListener('click',()=>requestAnimationFrame(drawWires)));
-  window.BadgeBench={boards,wires,get port(){return port;},log,emit(i,text){if(port===i)log(text);},settings:()=>({baud:Number($('console-baud').value),data:Number($('console-data').value),parity:$('console-parity').value,stop:Number($('console-stop').value)}),eyes(i,left,right){for(const [name,on]of [['left',left],['right',right]]){const e=$(`board-${i}-eye-${name}`);e.classList.toggle('on',!!on);e.style.fill=on?'#ff334c':'#41262f';e.style.filter=on?'drop-shadow(0 0 '+(6*Number(on))+'px #ff334c)':'none';e.style.opacity=on?String(.25+.75*Number(on)):'1';}},status(i,text){$(`board-app-${i}`).textContent=text;}};
+  window.BadgeBench={boards,wires,cancelPin(){chosen=null;wireUpdate();},get port(){return port;},log,emit(i,text){if(port===i)log(text);},settings:()=>({baud:Number($('console-baud').value),data:Number($('console-data').value),parity:$('console-parity').value,stop:Number($('console-stop').value)}),eyes(i,left,right){for(const [name,on]of [['left',left],['right',right]]){const e=$(`board-${i}-eye-${name}`);e.classList.toggle('on',!!on);e.style.fill=on?'#ff334c':'#41262f';e.style.filter=on?'drop-shadow(0 0 '+(6*Number(on))+'px #ff334c)':'none';e.style.opacity=on?String(.25+.75*Number(on)):'1';}},status(i,text){$(`board-app-${i}`).textContent=text;}};
   wireUpdate();
 })();

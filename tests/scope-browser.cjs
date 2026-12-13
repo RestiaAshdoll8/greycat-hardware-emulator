@@ -1,0 +1,33 @@
+const {chromium}=require(process.env.RUNTIME_NODE_MODULES?process.env.RUNTIME_NODE_MODULES+'/playwright':'playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true,channel:'msedge'}),page=await browser.newPage({viewport:{width:1440,height:1050}});const errors=[];page.on('pageerror',e=>errors.push(e.message));let checks=0;
+ function check(value,message){assert.ok(value,message);checks++;}
+ async function press(board,name){const button=page.getByRole('button',{name:`Badge ${board+1} ${name}`,exact:true});await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.waitForTimeout(90);await page.mouse.up();await page.waitForTimeout(70);}
+ async function capture(){await page.waitForFunction(()=>!!BadgeScope.getState().capture,{timeout:4500});await page.waitForTimeout(100);return page.evaluate(()=>BadgeScope.getState());}
+ async function decode(channel,profile){return page.evaluate(({channel,profile})=>{const s=BadgeScope.getState(),edges=s.capture.channels[channel],origin=edges[0].time;return GreyCatEngine.decode({edges:edges.map(e=>({time:e.time-origin,value:e.value})),duration:edges.at(-1).time-origin+5000},GreyCatEngine.PROFILES[profile]).text;},{channel,profile});}
+ try{
+  await page.goto(process.env.LAB_URL||'http://127.0.0.1:49688/');check(await page.locator('#bench-scope').isVisible(),'scope is on the main tab');
+  await page.locator('#board-role-0').selectOption('target');await page.locator('#board-role-1').selectOption('reader');
+  await page.locator('#probe-orange-arm').click();await page.locator('#contact-0-0-1-1').click();check(await page.locator('#probe-orange').inputValue()==='0:GP4','orange probe attaches by clicking Target GP4');check(await page.locator('#wire-list button').count()===0,'probes do not create circuit wires');
+  await page.locator('#probe-ground-arm').click();await page.locator('#contact-0-0-1-1').click();check(await page.locator('#bench-probe-help').textContent().then(t=>t.includes('GND clip goes to')),'ground refuses a signal pin');await page.locator('#contact-0-0-0-4').click();
+  await page.locator('#probe-blue').selectOption('1:GP5');await page.locator('#bench-scope-single').click();await press(0,'A');const first=await capture();check(first.mode==='stopped','Single freezes the first capture');check(await decode(0,0)==='A','direct TX probe records the real 9600 bit waveform');check(first.capture.channels[1].every(e=>e.value===null),'unwired Reader RX stays unknown');
+  const timing=await page.evaluate(()=>{const e=BadgeScope.getState().capture.channels[0],i=e.findIndex((p,j)=>j&&e[j-1].value===1&&p.value===0);return {a:e[i].time,b:e[i+1].time};});check(Math.abs(timing.b-timing.a-1e6/9600)<.001,'bit width is 104.1667 microseconds, independent of animation rate');
+  await page.locator('#bench-scope-svg').scrollIntoViewIfNeeded();const rect=await page.locator('#bench-scope-svg').boundingBox();const x=t=>rect.x+(65+(t-first.start)/first.span*915)/1000*rect.width;await page.mouse.click(x(timing.a),rect.y+rect.height*.4);await page.mouse.click(x(timing.b),rect.y+rect.height*.4);const measurement=await page.locator('#bench-scope-measure').textContent();const delta=Number(measurement.match(/Δt = ([0-9.]+)/)?.[1]);check(Math.abs(delta-104.1667)<4,'scope cursors measure a bit interval within screen-pixel precision: '+measurement);
+  await press(0,'A');check((await page.evaluate(()=>BadgeScope.getState().capture.trigger))===first.capture.trigger,'Single capture remains frozen across retransmission');
+  await page.locator('#contact-0-0-1-1').click();await page.locator('#contact-1-0-1-0').click();await page.locator('#contact-0-0-0-4').click();await page.locator('#contact-1-0-0-4').click();
+  await page.locator('#bench-scope-run').click();await press(0,'A');await capture();check(await decode(0,0)==='A'&&await decode(1,0)==='A','both probes see the same UART waveform through participant wiring');
+  await page.locator('#console-board').selectOption('1');await page.locator('#console-connect').click();await page.locator('#console-baud').selectOption('115200');await page.locator('#console-apply').click();await page.locator('#bench-scope-run').click();await press(0,'A');await capture();check(await decode(0,0)==='A','wrong USB receiver settings do not alter the measured TX waveform');
+  await page.locator('#wire-list button').first().click();await press(0,'A');await capture();check(await page.evaluate(()=>BadgeScope.getState().capture.channels[1].every(e=>e.value===null)),'removing TX wire removes the waveform from RX');
+  // Reverse the roles to prove that the scope is not hard-wired to Badge 1.
+  await page.locator('#board-role-0').selectOption('reader');await page.locator('#board-role-1').selectOption('target');await page.locator('#probe-orange').selectOption('1:GP4');await page.locator('#probe-ground').selectOption('1:GND');await page.locator('#probe-blue').selectOption('0:GP5');
+  await page.locator('#contact-1-0-1-1').click();await page.locator('#contact-0-0-1-0').click();
+  await press(1,'B');await capture();check(await decode(0,1)==='MEOW\r\n'&&await decode(1,1)==='MEOW\r\n','Badge 2 source and Badge 1 RX show the 38400 7E1 signal');
+  await page.locator('#bench-scope-run').click();await press(1,'B');await capture();check(await decode(0,2)==='Now_I_Know_My_UART\r\n','scope captures the complete 115200 8O2 frame sequence');
+  await page.locator('#bench-scope-fit').click();const fit=await page.locator('#bench-timebase').inputValue();check(Number(fit)>=200,'Fit adjusts timebase for the whole burst');await page.locator('#bench-timebase').selectOption('20');check(await page.evaluate(()=>BadgeScope.getState().span)===200,'manual timebase changes the displayed time span');
+  const download=page.waitForEvent('download');await page.locator('#bench-scope-vcd').click();check((await download).suggestedFilename()==='greycat-main-scope.vcd','main capture exports as VCD');
+  await page.locator('#bench-scope').scrollIntoViewIfNeeded();await page.screenshot({path:'.firmware-web/scope-desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'.firmware-web/scope-mobile.png',fullPage:true});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile has no page overflow');check(errors.length===0,'no JavaScript exceptions: '+errors.join(', '));
+  console.log(`PASS ${checks} scope browser checks at ${process.env.LAB_URL||'local preview'}`);
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1);});
