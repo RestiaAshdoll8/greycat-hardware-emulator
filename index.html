@@ -53,29 +53,13 @@
  <details class="about"><summary>About this simulation</summary><p>A sample 16 MiB W25Q128JV image. This is not a dump of the real firmware. Reads are accelerated; the scope records the first 16-byte READ block. ID uses command 0x9F, and reads use 0x03 with a 24-bit address, MSB first.</p><p>IO2 and IO3 have virtual pull-ups. Floating reader inputs are sampled HIGH in this model, so wrong wiring can repeatedly return FF. Matching reads show consistency; also check the ID and contents. No write or erase commands are provided.</p></details>
 </section>
 <section id="panel-dump" role="tabpanel" aria-labelledby="tab-dump" hidden>
- <div class="lab-toolbar"><p>Real hardware. Connect the reader badge by USB, wire it to the target flash, check the ID, then read and save the dump. Nothing is uploaded.</p><button id="dump-connect" class="primary">Connect reader</button></div>
- <div class="bench-layout"><div>
-  <div class="badge-bench dump-wiring"><h3>Wiring · reader GPIO → target U6 flash</h3>
-   <table class="dump-pins"><thead><tr><th>Reader pin</th><th></th><th>U6 flash pin</th></tr></thead><tbody>
-    <tr><td>GP13</td><td>→</td><td>1 CS#</td></tr><tr><td>GP12</td><td>←</td><td>2 DO / IO1</td></tr><tr><td>GP11</td><td>→</td><td>3 WP# / IO2</td></tr><tr><td>GND</td><td>—</td><td>4 GND</td></tr>
-    <tr><td>GP14</td><td>→</td><td>5 DI / IO0</td></tr><tr><td>GP15</td><td>→</td><td>6 CLK</td></tr><tr><td>GP16</td><td>→</td><td>7 HOLD# / IO3</td></tr><tr><td colspan="3" class="small">8 VCC: leave unwired. Power the target separately and hold its MCU in RESET.</td></tr>
-   </tbody></table></div>
-  <details class="flash-help"><summary>Wiring help</summary><p>The reader drives IO2 and IO3 high and uses software SPI mode 0. Keep the leads short and share a ground. If the ID reads FFFFFF or 000000, nothing is answering: check power, ground, CS and DO. Reads that disagree usually mean the target MCU is not fully held in reset, or the speed is too high for the wiring.</p></details>
-  <p id="dump-port-info" class="small">not connected</p>
- </div>
- <section class="computer flash-reader"><div class="panel-top"><strong>Reader USB · flash tools</strong><span class="small">SPI · mode 0</span></div>
-  <div class="flash-actions"><button id="dump-id" disabled>Check chip ID</button><label><input id="dump-reset" type="checkbox"> Target RESET held, wiring checked</label></div>
-  <div class="flash-range"><label>Offset<input id="dump-offset" value="0x000000" spellcheck="false"></label><label>Read size<select id="dump-size"><option value="4096">4 KiB</option><option value="65536">64 KiB</option><option value="262144" selected>256 KiB</option><option value="1048576">1 MiB</option><option value="16777216">Whole chip · 16 MiB</option><option value="custom">Custom bytes</option></select></label><label id="dump-custom-wrap" hidden>Bytes<input id="dump-custom" value="256" inputmode="numeric"></label><label>Speed<select id="dump-clock"><option value="20000">20 kHz (safe)</option><option value="50000">50 kHz</option><option value="100000">100 kHz (fastest)</option></select></label></div>
-  <div class="flash-actions"><label><input id="dump-verify" type="checkbox" checked> Read every chunk twice</label></div>
-  <div class="flash-actions"><button id="dump-read" disabled>Read flash</button><button id="dump-save" disabled>Save .bin</button><button id="dump-compare" disabled>Read again &amp; compare</button><button id="dump-cancel" disabled>Cancel</button></div>
-  <progress id="dump-progress" max="1" value="0"></progress>
-  <p id="dump-result" class="flash-result" role="status" aria-live="polite">Connect the reader to begin.</p>
-  <pre id="dump-console" tabindex="0" aria-label="Serial console" aria-live="polite"></pre>
-  <form id="dump-command-form"><label class="screen-reader" for="dump-command">Serial command</label><input id="dump-command" placeholder="Type a command, e.g. reader, STATUS, HELP" autocomplete="off" spellcheck="false" disabled><button id="dump-send" disabled>Send</button></form>
-  <div class="flash-actions" id="dump-quick"><button data-send="reader" disabled>reader</button><button data-send="STATUS" disabled>STATUS</button><button data-send="ID" disabled>ID</button><button data-send="HELP" disabled>HELP</button><button data-send="RELEASE" disabled>RELEASE</button><button id="dump-ctrl" disabled>Ctrl-]</button><button id="dump-clear">Clear</button></div>
- </section></div>
- <details class="flash-dump" id="dump-view"><summary>Inspect dump <span id="dump-view-summary">· no read yet</span></summary><div class="flash-view-controls"><label>View address<input id="dump-view-offset" value="0x000000"></label><button id="dump-view-go">Go</button><button id="dump-view-prev" aria-label="Previous page">←</button><button id="dump-view-next" aria-label="Next page">→</button><label>Find text<input id="dump-search" placeholder="Eg: GreyCat"></label><button id="dump-find">Find next</button></div><p id="dump-search-status" class="small" role="status"></p><pre id="dump-hex" tabindex="0">Read the flash to inspect its bytes.</pre><p id="dump-hash" class="small mono"></p></details>
- <p class="note">Each 64 KiB chunk is read twice and must match, with a CRC check on every read. Matching reads still do not prove the wiring is right, so compare a fast dump with a slow one before trusting it.</p>
+<div class="section-heading"><div><div class="eyebrow">Real hardware</div><h2>Dump flash to a .bin file</h2></div></div>
+<p class="note">Connect a GreyCat badge running the reader firmware by USB. Wire it to the target flash (CS GP13, DO GP12, DI GP14, CLK GP15, IO2 GP11, IO3 GP16, GND) and hold the target in reset. Needs Chrome or Edge. Nothing is uploaded; the file is built in your browser.</p>
+<label class="note"><input type="checkbox" id="dump-confirm"> Wiring checked, target powered at 3.3 V, common ground, target RESET held.</label>
+<div class="row" style="margin:12px 0"><label for="dump-size">Size (MiB, 16 = whole chip)</label><input id="dump-size" type="number" min="0.0625" max="16" step="0.0625" value="16" style="width:90px"><label for="dump-clock">Speed</label><select id="dump-clock"><option value="20000">20 kHz (safe)</option><option value="50000">50 kHz</option><option value="100000">100 kHz (fastest)</option></select><label><input type="checkbox" id="dump-verify" checked> Read twice</label><button class="primary" id="dump-start">Connect and dump</button><button id="dump-cancel" disabled>Cancel</button><a id="dump-download" class="link-button" hidden>Download .bin</a></div>
+<progress id="dump-progress" max="1" value="0" style="width:100%"></progress>
+<p id="dump-status" class="small" role="status" aria-live="polite"></p><p id="dump-hash" class="small mono"></p>
+<p class="note">Each 64 KiB chunk is read twice and must match, with a CRC check on every read. Matching reads are still not proof that the wiring is right, so compare two full dumps before trusting one. Faster speeds and a single read finish sooner, but marginal wiring can give wrong data, so confirm a fast dump against a slow one. Most of a chip is usually empty (FF), so dump just the used range when you can.</p>
 </section>
 <div class="workspace" id="workspace" hidden>
 <aside>

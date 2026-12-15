@@ -10,7 +10,7 @@ function fake({flash,id='ID EF4018',flip=false}){
       else if(s.startsWith('CLOCK ')){const hz=Number(s.slice(6));clocks.push(hz);q.push(hz>=5000&&hz<=100000?'OK CLOCK '+hz:'ERR CLOCK');}
       else if(s==='ARM'){armed=true;q.push('OK ARMED');}
       else if(s==='ID')q.push(id);
-      else if(s==='RELEASE'){armed=false;q.push('OK RELEASED');}
+      else if(s==='RELEASE')armed=false;
       else if(s.startsWith('READ')){const[,o,l]=s.split(' ').map(Number);reads++;const d=Uint8Array.from(flash.slice(o,o+l));if(flip&&reads===2)d[1]^=1;
         q.push(`BEGIN ${o.toString(16).toUpperCase().padStart(8,'0')} ${l}`);
         for(let i=0;i<l;i+=32){const r=d.slice(i,i+32);q.push(`@${(o+i).toString(16).toUpperCase().padStart(8,'0')} ${[...r].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase()}`);}
@@ -41,9 +41,4 @@ test('clock is sent before ARM and a rejected clock aborts and releases',async()
 test('verify:false reads each chunk once, default reads twice',async()=>{
   const a=fake({flash:img(64)});await D.dumpFlash(a,{length:64,verify:false});assert.equal(a.reads,1);
   const b=fake({flash:img(64)});await D.dumpFlash(b,{length:64});assert.equal(b.reads,2);
-});
-test('checkId reports the ID, releases and consumes the reply',async()=>{
-  const p=fake({flash:img(64)});const r=await D.checkId(p,{clock:20000});
-  assert.deepEqual([r.id,r.ok],['EF4018',true]);assert.equal(p.log.at(-1),'RELEASE');assert.equal(await p.readLine().catch(()=>'empty'),'empty');
-  const bad=fake({flash:img(64),id:'ID FFFFFF'});const b=await D.checkId(bad);assert.deepEqual([b.id,b.ok],['FFFFFF',false]);
 });
