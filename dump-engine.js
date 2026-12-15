@@ -59,8 +59,19 @@
         data.set(a, done); done += n; progress(done, length);
       }
       return { data, identity, id: id.slice(3), crc32: hex8(crc32(data)) };
-    } finally { try { await port.writeLine('RELEASE'); } catch (e) { /* port may be gone */ } }
+    } finally { try { await request(port, 'RELEASE'); } catch (e) { /* port may be gone */ } }
   }
-  const api = { crc32, enterReader, acquire, dumpFlash, FLASH_SIZE, CHUNK };
+  // Enters reader mode, optionally sets the clock, arms, reads the JEDEC ID and releases the pins.
+  async function checkId(port, o = {}) {
+    const identity = await enterReader(port);
+    try {
+      if (o.clock) { const c = await request(port, `CLOCK ${o.clock}`); if (!c.startsWith('OK CLOCK ')) throw new Error('Reader rejected the clock setting: ' + c); }
+      const armed = await request(port, 'ARM');
+      if (armed !== 'OK ARMED') throw new Error('Reader did not arm: ' + armed + '. Hold the target in reset and check wiring.');
+      const id = (await request(port, 'ID')).replace(/^ID /, '');
+      return { identity, id, ok: id === 'EF4018' };
+    } finally { try { await request(port, 'RELEASE'); } catch (e) { /* port may be gone */ } }
+  }
+  const api = { crc32, request, enterReader, acquire, dumpFlash, checkId, FLASH_SIZE, CHUNK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GreyCatDump = api;
 })(typeof self !== 'undefined' ? self : this);
